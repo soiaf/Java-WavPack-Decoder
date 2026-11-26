@@ -1,7 +1,7 @@
 /*
 ** WordsUtils.java
 **
-** Copyright (c) 2007 - 2013 Peter McQuillan
+** Copyright (c) 2007 - 2026 Peter McQuillan
 **
 ** All Rights Reserved.
 **                       
@@ -309,14 +309,294 @@ class WordsUtils
 
 
     // Read the next word from the bitstream "wvbits" and return the value. This
-    // function can be used for hybrid or lossless streams, but since an
-    // optimized version is available for lossless this function would normally
-    // be used for hybrid only. If a hybrid lossless stream is being read then
-    // the "correction" offset is written at the specified pointer. A return value
-    // of WORD_EOF indicates that the end of the bitstream was reached (all 1s) or
-    // some other error occurred.
+    // function can be used for hybrid or lossless streams
 
     static int get_words(long nsamples, long flags, words_data w, Bitstream bs, int [] buffer, int bufferStartPos)
+    {
+        if ((flags & (Defines.HYBRID_FLAG | Defines.HYBRID_BITRATE)) == 0 && w.c[0].error_limit == 0 && w.c[1].error_limit == 0)
+            return get_words_lossless(nsamples, flags, w, bs, buffer, bufferStartPos);
+        return get_words_general(nsamples, flags, w, bs, buffer, bufferStartPos);
+    }
+
+    /** Next byte of the bitstream (refilling from the file when needed). */
+    private static int nextByte(Bitstream bs)
+    {
+        bs.ptr++;
+        bs.buf_index++;
+        if (bs.ptr == bs.end)
+            BitsUtils.bs_read(bs);
+        return bs.buf[bs.buf_index] & 0xff;
+    }
+
+    // Lossless (non-hybrid) version of get_words. This is a sped-up version of the general (old)
+	// version of get_words_general. 
+	// The main changes are
+	// - removed the hybrid branches (error_limit, HYBRID_BITRATE, the slow-level bitrate code)
+	// - changed the logs to ints, using >>> where an unsigned shift is needed
+	// - turned the median divisions into shifts
+	// - inlined getbit, getbits, read_code and count_bits, with the bit reader and medians in local variables.
+	
+    static int get_words_lossless(long nsamples, long flags, words_data w, Bitstream bs, int [] buffer, int bufferStartPos)
+    {
+        final boolean mono = (flags & (Defines.MONO_FLAG | Defines.FALSE_STEREO)) != 0;
+        final int total = (int) (mono ? nsamples : nsamples * 2);
+        entropy_data e0 = w.c[0], e1 = w.c[1];
+        // current channel (m*) and other channel (o*); stereo starts on channel 0
+        int m0 = (int) e0.median[0], m1 = (int) e0.median[1], m2 = (int) e0.median[2];
+        int o0 = (int) e1.median[0], o1 = (int) e1.median[1], o2 = (int) e1.median[2];
+        boolean cur1 = false;                      // is the current channel 1?
+        int zeros_acc = (int) w.zeros_acc;
+        int holding_one = (int) w.holding_one;
+        int holding_zero = w.holding_zero;
+        int sr = (int) bs.sr;
+        int bc = bs.bc;
+        int out = bufferStartPos;
+        int csamples;
+
+        for (csamples = 0; csamples < total; ++csamples)
+        {
+            if (!mono && csamples > 0)
+            {
+                int t;
+                t = m0; m0 = o0; o0 = t;
+                t = m1; m1 = o1; o1 = t;
+                t = m2; m2 = o2; o2 = t;
+                cur1 = !cur1;
+            }
+
+            int ones_count;
+
+            if ((m0 & ~1) == 0 && holding_zero == 0 && holding_one == 0 && (o0 & ~1) == 0)
+            {
+                if (zeros_acc != 0)
+                {
+                    --zeros_acc;
+                    if (zeros_acc != 0)
+                    {
+                        entropy_data e = cur1 ? e1 : e0;
+                        e.slow_level -= (e.slow_level + SLO) >> SLS;
+                        buffer[out++] = 0;
+                        continue;
+                    }
+                }
+                else
+                {
+                    int cbits = 0, bit;
+                    if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+                    bit = sr & 1; sr >>>= 1;
+                    while (cbits < 33 && bit != 0)
+                    {
+                        cbits++;
+                        if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+                        bit = sr & 1; sr >>>= 1;
+                    }
+                    if (cbits == 33)
+                        break;
+                    if (cbits < 2)
+                        zeros_acc = cbits;
+                    else
+                    {
+                        int mask;
+                        --cbits;
+                        for (mask = 1, zeros_acc = 0; cbits > 0; mask <<= 1)
+                        {
+                            if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+                            if ((sr & 1) != 0) zeros_acc |= mask;
+                            sr >>>= 1;
+                            cbits--;
+                        }
+                        zeros_acc |= mask;
+                    }
+                    if (zeros_acc != 0)
+                    {
+                        entropy_data e = cur1 ? e1 : e0;
+                        e.slow_level -= (e.slow_level + SLO) >> SLS;
+                        m0 = m1 = m2 = o0 = o1 = o2 = 0;
+                        buffer[out++] = 0;
+                        continue;
+                    }
+                }
+            }
+
+            if (holding_zero != 0)
+            {
+                ones_count = holding_zero = 0;
+            }
+            else
+            {
+                int next8;
+                if (bc < 8)
+                {
+                    sr |= nextByte(bs) << bc;
+                    next8 = sr & 0xff;
+                    bc += 8;
+                }
+                else
+                    next8 = sr & 0xff;
+
+                if (next8 == 0xff)
+                {
+                    int bit;
+                    bc -= 8;
+                    sr >>>= 8;
+                    ones_count = 8;
+                    if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+                    bit = sr & 1; sr >>>= 1;
+                    while (ones_count < (LIMIT_ONES + 1) && bit != 0)
+                    {
+                        ones_count++;
+                        if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+                        bit = sr & 1; sr >>>= 1;
+                    }
+                    if (ones_count == (LIMIT_ONES + 1))
+                        break;
+                    if (ones_count == LIMIT_ONES)
+                    {
+                        int cbits = 0;
+                        if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+                        bit = sr & 1; sr >>>= 1;
+                        while (cbits < 33 && bit != 0)
+                        {
+                            cbits++;
+                            if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+                            bit = sr & 1; sr >>>= 1;
+                        }
+                        if (cbits == 33)
+                            break;
+                        if (cbits < 2)
+                            ones_count = cbits;
+                        else
+                        {
+                            int mask;
+                            for (mask = 1, ones_count = 0; --cbits > 0; mask <<= 1)
+                            {
+                                if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+                                if ((sr & 1) != 0) ones_count |= mask;
+                                sr >>>= 1;
+                            }
+                            ones_count |= mask;
+                        }
+                        ones_count += LIMIT_ONES;
+                    }
+                }
+                else
+                {
+                    ones_count = ones_count_table[next8];
+                    bc -= ones_count + 1;
+                    sr >>>= ones_count + 1;
+                }
+
+                if (holding_one != 0)
+                {
+                    holding_one = ones_count & 1;
+                    ones_count = (ones_count >>> 1) + 1;
+                }
+                else
+                {
+                    holding_one = ones_count & 1;
+                    ones_count >>>= 1;
+                }
+                holding_zero = ~holding_one & 1;
+            }
+
+            int low, high;
+            if (ones_count == 0)
+            {
+                low = 0;
+                high = (m0 >>> 4);
+                m0 -= ((m0 + (DIV0 - 2)) >>> 7) << 1;
+            }
+            else
+            {
+                low = (m0 >>> 4) + 1;
+                m0 += ((m0 + DIV0) >>> 7) * 5;
+                if (ones_count == 1)
+                {
+                    high = low + (m1 >>> 4);
+                    m1 -= ((m1 + (DIV1 - 2)) >>> 6) << 1;
+                }
+                else
+                {
+                    low += (m1 >>> 4) + 1;
+                    m1 += ((m1 + DIV1) >>> 6) * 5;
+                    if (ones_count == 2)
+                    {
+                        high = low + (m2 >>> 4);
+                        m2 -= ((m2 + (DIV2 - 2)) >>> 5) << 1;
+                    }
+                    else
+                    {
+                        low += (ones_count - 2) * ((m2 >>> 4) + 1);
+                        high = low + (m2 >>> 4);
+                        m2 += ((m2 + DIV2) >>> 5) * 5;
+                    }
+                }
+            }
+
+            // read_code(high - low), inlined
+            int maxcode = high - low, mid;
+            int bitcount;
+            if ((maxcode >>> 8) == 0) bitcount = nbits_table[maxcode];
+            else if ((maxcode >>> 16) == 0) bitcount = nbits_table[maxcode >>> 8] + 8;
+            else if ((maxcode >>> 24) == 0) bitcount = nbits_table[maxcode >>> 16] + 16;
+            else bitcount = nbits_table[maxcode >>> 24] + 24;
+
+            if (bitcount == 0)
+                mid = 0;
+            else
+            {
+                int extras = (bitcount == 32 ? 0 : (1 << bitcount)) - maxcode - 1;
+                int nb = bitcount - 1, code;
+                // getbits(nb)
+                while (nb > bc)
+                {
+                    sr |= nextByte(bs) << bc;
+                    bc += 8;
+                }
+                code = sr;
+                if (bc > 32)
+                {
+                    bc -= nb;
+                    sr = (bs.buf[bs.buf_index] & 0xff) >> (8 - bc);
+                }
+                else
+                {
+                    bc -= nb;
+                    sr >>>= nb;                    // nb <= 31
+                }
+                code &= (1 << nb) - 1;
+                if (code >= extras)
+                {
+                    code = (code << 1) - extras;
+                    if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+                    if ((sr & 1) != 0) ++code;
+                    sr >>>= 1;
+                }
+                mid = code;
+            }
+            mid += low;
+
+            // sign
+            if (bc > 0) bc--; else { sr = nextByte(bs); bc = 7; }
+            buffer[out++] = ((sr & 1) != 0) ? ~mid : mid;
+            sr >>>= 1;
+        }
+
+        // store the state back (the current channel's medians are m*)
+        entropy_data cm = cur1 ? e1 : e0, om = cur1 ? e0 : e1;   // mono: cur1 stays false
+        cm.median[0] = m0 & 0xffffffffL; cm.median[1] = m1 & 0xffffffffL; cm.median[2] = m2 & 0xffffffffL;
+        om.median[0] = o0 & 0xffffffffL; om.median[1] = o1 & 0xffffffffL; om.median[2] = o2 & 0xffffffffL;
+        w.zeros_acc = zeros_acc & 0xffffffffL;
+        w.holding_one = holding_one;
+        w.holding_zero = holding_zero;
+        bs.sr = sr & 0xffffffffL;
+        bs.bc = bc;
+
+        return mono ? csamples : csamples / 2;
+    }
+
+    // The original get_words used for hybrid streams 
+    static int get_words_general(long nsamples, long flags, words_data w, Bitstream bs, int [] buffer, int bufferStartPos)
     {
         entropy_data [] c = w.c;
         int csamples;

@@ -1,7 +1,7 @@
 /*
 ** UnpackUtils.java
 **
-** Copyright (c) 2007 - 2013 Peter McQuillan
+** Copyright (c) 2007 - 2026 Peter McQuillan
 **
 ** All Rights Reserved.
 **                       
@@ -1235,7 +1235,7 @@ class UnpackUtils
                 {
                     sam_A = 2 * dpp.samples_A[0] - dpp.samples_A[1];
                     dpp.samples_A[1] = dpp.samples_A[0];
-                    dpp.samples_A[0] = (int) ((weight_A * (long) sam_A + 512) >> 10) + buffer[bptr_counter];
+                    dpp.samples_A[0] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10)) + buffer[bptr_counter];
 
                     if (sam_A != 0 && buffer[bptr_counter] != 0)
                     {
@@ -1253,7 +1253,7 @@ class UnpackUtils
 
                     sam_A = 2 * dpp.samples_B[0] - dpp.samples_B[1];
                     dpp.samples_B[1] = dpp.samples_B[0];
-                    dpp.samples_B[0] = (int) ((weight_B * (long) sam_A + 512) >> 10) + buffer[bptr_counter + 1];
+                    dpp.samples_B[0] = ((sam_A >> 10) * weight_B + (((sam_A & 1023) * weight_B + 512) >> 10)) + buffer[bptr_counter + 1];
 
                     if (sam_A != 0 && buffer[bptr_counter + 1] != 0)
                     {
@@ -1278,7 +1278,7 @@ class UnpackUtils
 
                     sam_A = (3 * dpp.samples_A[0] - dpp.samples_A[1]) >> 1;
                     dpp.samples_A[1] = dpp.samples_A[0];
-                    dpp.samples_A[0] = (int) ((weight_A * (long) sam_A + 512) >> 10) + buffer[bptr_counter];
+                    dpp.samples_A[0] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10)) + buffer[bptr_counter];
 
                     if (sam_A != 0 && buffer[bptr_counter] != 0)
                     {
@@ -1296,7 +1296,7 @@ class UnpackUtils
 
                     sam_A = (3 * dpp.samples_B[0] - dpp.samples_B[1]) >> 1;
                     dpp.samples_B[1] = dpp.samples_B[0];
-                    dpp.samples_B[0] = (int) ((weight_B * (long) sam_A + 512) >> 10) + buffer[bptr_counter + 1];
+                    dpp.samples_B[0] = ((sam_A >> 10) * weight_B + (((sam_A & 1023) * weight_B + 512) >> 10)) + buffer[bptr_counter + 1];
 
                     if (sam_A != 0 && buffer[bptr_counter + 1] != 0)
                     {
@@ -1318,7 +1318,7 @@ class UnpackUtils
             case -1:
                 for (bptr_counter = buf_idx; bptr_counter < end_index; bptr_counter += 2)
                 {
-                    sam_A = buffer[bptr_counter] + (int) ((weight_A * (long) dpp.samples_A[0] + 512) >> 10);
+                    sam_A = buffer[bptr_counter] + ((dpp.samples_A[0] >> 10) * weight_A + (((dpp.samples_A[0] & 1023) * weight_A + 512) >> 10));
 
                     if ((dpp.samples_A[0] ^ buffer[bptr_counter]) < 0)
                     {
@@ -1336,7 +1336,7 @@ class UnpackUtils
                     }
 
                     buffer[bptr_counter] = sam_A;
-                    dpp.samples_A[0] = buffer[bptr_counter + 1] + (int) ((weight_B * (long) sam_A + 512) >> 10);
+                    dpp.samples_A[0] = buffer[bptr_counter + 1] + ((sam_A >> 10) * weight_B + (((sam_A & 1023) * weight_B + 512) >> 10));
 
                     if ((sam_A ^ buffer[bptr_counter + 1]) < 0)
                     {
@@ -1364,7 +1364,7 @@ class UnpackUtils
 
                 for (bptr_counter = buf_idx; bptr_counter < end_index; bptr_counter += 2)
                 {
-                    sam_B = buffer[bptr_counter + 1] + (int) ((weight_B * (long) dpp.samples_B[0] + 512) >> 10);
+                    sam_B = buffer[bptr_counter + 1] + ((dpp.samples_B[0] >> 10) * weight_B + (((dpp.samples_B[0] & 1023) * weight_B + 512) >> 10));
 
                     if ((dpp.samples_B[0] ^ buffer[bptr_counter + 1]) < 0)
                     {
@@ -1383,7 +1383,7 @@ class UnpackUtils
 
                     buffer[bptr_counter + 1] = sam_B;
 
-                    dpp.samples_B[0] = buffer[bptr_counter] + (int) ((weight_A * (long) sam_B + 512) >> 10);
+                    dpp.samples_B[0] = buffer[bptr_counter] + ((sam_B >> 10) * weight_A + (((sam_B & 1023) * weight_A + 512) >> 10));
 
                     if ((sam_B ^ buffer[bptr_counter]) < 0)
                     {
@@ -1409,7 +1409,7 @@ class UnpackUtils
 
                 for (bptr_counter = buf_idx; bptr_counter < end_index; bptr_counter += 2)
                 {
-                    sam_A = buffer[bptr_counter] + (int) ((weight_A * (long) dpp.samples_A[0] + 512) >> 10);
+                    sam_A = buffer[bptr_counter] + ((dpp.samples_A[0] >> 10) * weight_A + (((dpp.samples_A[0] & 1023) * weight_A + 512) >> 10));
 
                     if ((dpp.samples_A[0] ^ buffer[bptr_counter]) < 0)
                     {
@@ -1426,7 +1426,7 @@ class UnpackUtils
                         }
                     }
 
-                    sam_B = buffer[bptr_counter + 1] + (int) ((weight_B * (long) dpp.samples_B[0] + 512) >> 10);
+                    sam_B = buffer[bptr_counter + 1] + ((dpp.samples_B[0] >> 10) * weight_B + (((dpp.samples_B[0] & 1023) * weight_B + 512) >> 10));
 
                     if ((dpp.samples_B[0] ^ buffer[bptr_counter + 1]) < 0)
                     {
@@ -1458,7 +1458,7 @@ class UnpackUtils
                 bptr_counter = buf_idx; bptr_counter < end_index; bptr_counter += 2)
                 {
                     sam_A = dpp.samples_A[m];
-                    dpp.samples_A[k] = (int) ((weight_A * (long) sam_A + 512) >> 10) + buffer[bptr_counter];
+                    dpp.samples_A[k] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10)) + buffer[bptr_counter];
 
                     if (sam_A != 0 && buffer[bptr_counter] != 0)
                     {
@@ -1475,7 +1475,7 @@ class UnpackUtils
                     buffer[bptr_counter] = dpp.samples_A[k];
 
                     sam_A = dpp.samples_B[m];
-                    dpp.samples_B[k] = (int) ((weight_B * (long) sam_A + 512) >> 10) + buffer[bptr_counter + 1];
+                    dpp.samples_B[k] = ((sam_A >> 10) * weight_B + (((sam_A & 1023) * weight_B + 512) >> 10)) + buffer[bptr_counter + 1];
 
                     if (sam_A != 0 && buffer[bptr_counter + 1] != 0)
                     {
@@ -1535,7 +1535,7 @@ class UnpackUtils
                 {
                     sam_A = 2 * buffer[buffer_index - 2] - buffer[buffer_index - 4];
 
-                    buffer[buffer_index] = (int) ((weight_A * (long) sam_A + 512) >> 10)
+                    buffer[buffer_index] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10))
                         + (sam_B = buffer[buffer_index]);
 
                     if (sam_A != 0 && sam_B != 0)
@@ -1543,7 +1543,7 @@ class UnpackUtils
                     //update_weight (weight_A, delta, sam_A, sam_B);
 
                     sam_A = 2 * buffer[buffer_index - 1] - buffer[buffer_index - 3];
-                    buffer[buffer_index + 1] = (int) ((weight_B * (long) sam_A + 512) >> 10)
+                    buffer[buffer_index + 1] = ((sam_A >> 10) * weight_B + (((sam_A & 1023) * weight_B + 512) >> 10))
                         + (sam_B = buffer[buffer_index + 1]);
 
                     if (sam_A != 0 && sam_B != 0)
@@ -1560,14 +1560,14 @@ class UnpackUtils
                 for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
                     sam_A = (3 * buffer[buffer_index - 2] - buffer[buffer_index - 4]) >> 1;
-                    buffer[buffer_index] = (int) ((weight_A * (long) sam_A + 512) >> 10)
+                    buffer[buffer_index] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10))
                         + (sam_B = buffer[buffer_index]);
 
                     if (sam_A != 0 && sam_B != 0)
                         weight_A += (((sam_A ^ sam_B) >> 30) | 1) * delta;
 
                     sam_A = (3 * buffer[buffer_index - 1] - buffer[buffer_index - 3]) >> 1;
-                    buffer[buffer_index + 1] = (int) ((weight_B * (long) sam_A + 512) >> 10)
+                    buffer[buffer_index + 1] = ((sam_A >> 10) * weight_B + (((sam_A & 1023) * weight_B + 512) >> 10))
                         + (sam_B = buffer[buffer_index + 1]);
 
                     if (sam_A != 0 && sam_B != 0)
@@ -1583,7 +1583,7 @@ class UnpackUtils
             case -1:
                 for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    buffer[buffer_index] = (int) ((weight_A * (long) buffer[buffer_index - 1] + 512) >> 10)
+                    buffer[buffer_index] = ((buffer[buffer_index - 1] >> 10) * weight_A + (((buffer[buffer_index - 1] & 1023) * weight_A + 512) >> 10))
                         + (sam_A = buffer[buffer_index]);
 
                     if ((buffer[buffer_index - 1] ^ sam_A) < 0)
@@ -1601,7 +1601,7 @@ class UnpackUtils
                         }
                     }
 
-                    buffer[buffer_index + 1] = (int) ((weight_B * (long) buffer[buffer_index] + 512) >> 10)
+                    buffer[buffer_index + 1] = ((buffer[buffer_index] >> 10) * weight_B + (((buffer[buffer_index] & 1023) * weight_B + 512) >> 10))
                         + (sam_A = buffer[buffer_index + 1]);
 
                     if ((buffer[buffer_index] ^ sam_A) < 0)
@@ -1630,7 +1630,7 @@ class UnpackUtils
                 for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
 
-                    buffer[buffer_index + 1] = (int) ((weight_B * (long) buffer[buffer_index - 2] + 512) >> 10)
+                    buffer[buffer_index + 1] = ((buffer[buffer_index - 2] >> 10) * weight_B + (((buffer[buffer_index - 2] & 1023) * weight_B + 512) >> 10))
                         + (sam_A = buffer[buffer_index + 1]);
 
                     if ((buffer[buffer_index - 2] ^ sam_A) < 0)
@@ -1648,7 +1648,7 @@ class UnpackUtils
                         }
                     }
 
-                    buffer[buffer_index] = (int) ((weight_A * (long) buffer[buffer_index + 1] + 512) >> 10)
+                    buffer[buffer_index] = ((buffer[buffer_index + 1] >> 10) * weight_A + (((buffer[buffer_index + 1] & 1023) * weight_A + 512) >> 10))
                         + (sam_A = buffer[buffer_index]);
 
                     if ((buffer[buffer_index + 1] ^ sam_A) < 0)
@@ -1674,7 +1674,7 @@ class UnpackUtils
                 for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
 
-                    buffer[buffer_index] = (int) ((weight_A * (long) buffer[buffer_index - 1] + 512) >> 10)
+                    buffer[buffer_index] = ((buffer[buffer_index - 1] >> 10) * weight_A + (((buffer[buffer_index - 1] & 1023) * weight_A + 512) >> 10))
                         + (sam_A = buffer[buffer_index]);
 
                     if ((buffer[buffer_index - 1] ^ sam_A) < 0)
@@ -1692,7 +1692,7 @@ class UnpackUtils
                         }
                     }
 
-                    buffer[buffer_index + 1] = (int) ((weight_B * (long) buffer[buffer_index - 2] + 512) >> 10)
+                    buffer[buffer_index + 1] = ((buffer[buffer_index - 2] >> 10) * weight_B + (((buffer[buffer_index - 2] & 1023) * weight_B + 512) >> 10))
                         + (sam_A = buffer[buffer_index + 1]);
 
                     if ((buffer[buffer_index - 2] ^ sam_A) < 0)
@@ -1720,13 +1720,13 @@ class UnpackUtils
 
                 for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    buffer[buffer_index] = (int) ((weight_A * (long) buffer[tptr] + 512) >> 10)
+                    buffer[buffer_index] = ((buffer[tptr] >> 10) * weight_A + (((buffer[tptr] & 1023) * weight_A + 512) >> 10))
                         + (sam_A = buffer[buffer_index]);
 
                     if (buffer[tptr] != 0 && sam_A != 0)
                         weight_A += (((buffer[tptr] ^ sam_A) >> 30) | 1) * delta;
 
-                    buffer[buffer_index + 1] = (int) ((weight_B * (long) buffer[tptr + 1] + 512) >> 10)
+                    buffer[buffer_index + 1] = ((buffer[tptr + 1] >> 10) * weight_B + (((buffer[tptr + 1] & 1023) * weight_B + 512) >> 10))
                         + (sam_A = buffer[buffer_index + 1]);
 
                     if (buffer[tptr + 1] != 0 && sam_A != 0)
@@ -1870,7 +1870,7 @@ class UnpackUtils
                 {
                     sam_A = 2 * dpp.samples_A[0] - dpp.samples_A[1];
                     dpp.samples_A[1] = dpp.samples_A[0];
-                    dpp.samples_A[0] = (int) ((weight_A * (long) sam_A + 512) >> 10) + buffer[bptr_counter];
+                    dpp.samples_A[0] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10)) + buffer[bptr_counter];
 
                     if (sam_A != 0 && buffer[bptr_counter] != 0)
                     {
@@ -1893,7 +1893,7 @@ class UnpackUtils
                 {
                     sam_A = (3 * dpp.samples_A[0] - dpp.samples_A[1]) >> 1;
                     dpp.samples_A[1] = dpp.samples_A[0];
-                    dpp.samples_A[0] = (int) ((weight_A * (long) sam_A + 512) >> 10) + buffer[bptr_counter];
+                    dpp.samples_A[0] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10)) + buffer[bptr_counter];
 
                     if (sam_A != 0 && buffer[bptr_counter] != 0)
                     {
@@ -1917,7 +1917,7 @@ class UnpackUtils
                 bptr_counter = buf_idx; bptr_counter < end_index; bptr_counter++)
                 {
                     sam_A = dpp.samples_A[m];
-                    dpp.samples_A[k] = (int) ((weight_A * (long) sam_A + 512) >> 10) + buffer[bptr_counter];
+                    dpp.samples_A[k] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10)) + buffer[bptr_counter];
 
                     if (sam_A != 0 && buffer[bptr_counter] != 0)
                     {
