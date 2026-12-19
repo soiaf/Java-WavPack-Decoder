@@ -22,6 +22,7 @@ public class WavpackContext
     public boolean error;
 
     java.io.DataInputStream infile;
+    boolean discontinuity;  // set when a damaged file jumps too far ahead; decoding then stops
     long total_samples, crc_errors, first_flags;		// was uint32_t in C
     int open_flags, norm_offset;
     int reduced_channels = 0;

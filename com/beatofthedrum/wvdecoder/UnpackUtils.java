@@ -985,238 +985,154 @@ class UnpackUtils
 
     static void decorr_stereo_pass_cont(decorr_pass dpp, int [] buffer, long sample_count, int buf_idx)
     {
+        // Interpreter-friendly form (players without a JIT, e.g. PS5, Xbox): the samples a
+        // pass needs from the previous frame are kept in local variables instead of being
+        // read back from the buffer. Same arithmetic, same order, bit-identical output.
         int delta = dpp.delta, weight_A = dpp.weight_A, weight_B = dpp.weight_B;
-        int tptr;
-        int sam_A, sam_B;
-        int k, i;
-        int buffer_index = buf_idx;
         final int end_index = (int)(buf_idx + sample_count * 2);
 
         switch (dpp.term)
         {
             case 17:
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    sam_A = 2 * buffer[buffer_index - 2] - buffer[buffer_index - 4];
-
-                    buffer[buffer_index] = ((weight_A * sam_A + 512) >> 10)
-                        + (sam_B = buffer[buffer_index]);
-
-                    if (sam_A != 0 && sam_B != 0)
-                        weight_A += (((sam_A ^ sam_B) >> 30) | 1) * delta;
-                    //update_weight (weight_A, delta, sam_A, sam_B);
-
-                    sam_A = 2 * buffer[buffer_index - 1] - buffer[buffer_index - 3];
-                    buffer[buffer_index + 1] = ((weight_B * sam_A + 512) >> 10)
-                        + (sam_B = buffer[buffer_index + 1]);
-
-                    if (sam_A != 0 && sam_B != 0)
-                        weight_B += (((sam_A ^ sam_B) >> 30) | 1) * delta;
+                    int a1 = buffer[buf_idx - 2], a2 = buffer[buf_idx - 4];
+                    int b1 = buffer[buf_idx - 1], b2 = buffer[buf_idx - 3];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
+                    {
+                        int sA = 2 * a1 - a2;
+                        int in = buffer[bi];
+                        int o = ((weight_A * sA + 512) >> 10) + in;
+                        buffer[bi] = o;
+                        if (sA != 0 && in != 0) weight_A += (((sA ^ in) >> 30) | 1) * delta;
+                        a2 = a1; a1 = o;
+                        sA = 2 * b1 - b2;
+                        in = buffer[bi + 1];
+                        o = ((weight_B * sA + 512) >> 10) + in;
+                        buffer[bi + 1] = o;
+                        if (sA != 0 && in != 0) weight_B += (((sA ^ in) >> 30) | 1) * delta;
+                        b2 = b1; b1 = o;
+                    }
+                    dpp.samples_B[0] = b1;
+                    dpp.samples_A[0] = a1;
+                    dpp.samples_B[1] = b2;
+                    dpp.samples_A[1] = a2;
                 }
-
-                dpp.samples_B[0] = buffer[buffer_index - 1];
-                dpp.samples_A[0] = buffer[buffer_index - 2];
-                dpp.samples_B[1] = buffer[buffer_index - 3];
-                dpp.samples_A[1] = buffer[buffer_index - 4];
                 break;
 
             case 18:
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    sam_A = (3 * buffer[buffer_index - 2] - buffer[buffer_index - 4]) >> 1;
-                    buffer[buffer_index] = ((weight_A * sam_A + 512) >> 10)
-                        + (sam_B = buffer[buffer_index]);
-
-                    if (sam_A != 0 && sam_B != 0)
-                        weight_A += (((sam_A ^ sam_B) >> 30) | 1) * delta;
-
-                    sam_A = (3 * buffer[buffer_index - 1] - buffer[buffer_index - 3]) >> 1;
-                    buffer[buffer_index + 1] = ((weight_B * sam_A + 512) >> 10)
-                        + (sam_B = buffer[buffer_index + 1]);
-
-                    if (sam_A != 0 && sam_B != 0)
-                        weight_B += (((sam_A ^ sam_B) >> 30) | 1) * delta;
+                    int a1 = buffer[buf_idx - 2], a2 = buffer[buf_idx - 4];
+                    int b1 = buffer[buf_idx - 1], b2 = buffer[buf_idx - 3];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
+                    {
+                        int sA = (3 * a1 - a2) >> 1;
+                        int in = buffer[bi];
+                        int o = ((weight_A * sA + 512) >> 10) + in;
+                        buffer[bi] = o;
+                        if (sA != 0 && in != 0) weight_A += (((sA ^ in) >> 30) | 1) * delta;
+                        a2 = a1; a1 = o;
+                        sA = (3 * b1 - b2) >> 1;
+                        in = buffer[bi + 1];
+                        o = ((weight_B * sA + 512) >> 10) + in;
+                        buffer[bi + 1] = o;
+                        if (sA != 0 && in != 0) weight_B += (((sA ^ in) >> 30) | 1) * delta;
+                        b2 = b1; b1 = o;
+                    }
+                    dpp.samples_B[0] = b1;
+                    dpp.samples_A[0] = a1;
+                    dpp.samples_B[1] = b2;
+                    dpp.samples_A[1] = a2;
                 }
-
-                dpp.samples_B[0] = buffer[buffer_index - 1];
-                dpp.samples_A[0] = buffer[buffer_index - 2];
-                dpp.samples_B[1] = buffer[buffer_index - 3];
-                dpp.samples_A[1] = buffer[buffer_index - 4];
                 break;
 
             case -1:
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    buffer[buffer_index] = ((weight_A * buffer[buffer_index - 1] + 512) >> 10)
-                        + (sam_A = buffer[buffer_index]);
-
-                    if ((buffer[buffer_index - 1] ^ sam_A) < 0)
+                    int pB = buffer[buf_idx - 1];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
                     {
-                        if (buffer[buffer_index - 1] != 0 && sam_A != 0 && (weight_A -= delta) < -1024)
-                        {
-                                weight_A = -1024;
-                        }
+                        int in = buffer[bi];
+                        int oA = ((weight_A * pB + 512) >> 10) + in;
+                        buffer[bi] = oA;
+                        if ((pB ^ in) < 0) { if (pB != 0 && in != 0 && (weight_A -= delta) < -1024) weight_A = -1024; } else { if (pB != 0 && in != 0 && (weight_A += delta) > 1024) weight_A = 1024; }
+                        in = buffer[bi + 1];
+                        pB = ((weight_B * oA + 512) >> 10) + in;
+                        buffer[bi + 1] = pB;
+                        if ((oA ^ in) < 0) { if (oA != 0 && in != 0 && (weight_B -= delta) < -1024) weight_B = -1024; } else { if (oA != 0 && in != 0 && (weight_B += delta) > 1024) weight_B = 1024; }
                     }
-                    else
-                    {
-                        if (buffer[buffer_index - 1] != 0 && sam_A != 0 && (weight_A += delta) > 1024)
-                        {
-                                weight_A = 1024;
-                        }
-                    }
-
-                    buffer[buffer_index + 1] = ((weight_B * buffer[buffer_index] + 512) >> 10)
-                        + (sam_A = buffer[buffer_index + 1]);
-
-                    if ((buffer[buffer_index] ^ sam_A) < 0)
-                    {
-                        if (buffer[buffer_index] != 0 && sam_A != 0 && (weight_B -= delta) < -1024)
-                        {
-                                weight_B = -1024;
-                        }
-                    }
-                    else
-                    {
-                        if (buffer[buffer_index] != 0 && sam_A != 0 && (weight_B += delta) > 1024)
-                        {
-                                weight_B = 1024;
-                        }
-                    }
+                    dpp.samples_A[0] = pB;
                 }
-
-                dpp.samples_A[0] = buffer[buffer_index - 1];
                 break;
 
             case -2:
-                sam_A = 0;
-                sam_B = 0;
-
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-
-                    buffer[buffer_index + 1] = ((weight_B * buffer[buffer_index - 2] + 512) >> 10)
-                        + (sam_A = buffer[buffer_index + 1]);
-
-                    if ((buffer[buffer_index - 2] ^ sam_A) < 0)
+                    int pA = buffer[buf_idx - 2];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
                     {
-                        if (buffer[buffer_index - 2] != 0 && sam_A != 0 && (weight_B -= delta) < -1024)
-                        {
-                                weight_B = -1024;
-                        }
+                        int in = buffer[bi + 1];
+                        int oB = ((weight_B * pA + 512) >> 10) + in;
+                        buffer[bi + 1] = oB;
+                        if ((pA ^ in) < 0) { if (pA != 0 && in != 0 && (weight_B -= delta) < -1024) weight_B = -1024; } else { if (pA != 0 && in != 0 && (weight_B += delta) > 1024) weight_B = 1024; }
+                        in = buffer[bi];
+                        pA = ((weight_A * oB + 512) >> 10) + in;
+                        buffer[bi] = pA;
+                        if ((oB ^ in) < 0) { if (oB != 0 && in != 0 && (weight_A -= delta) < -1024) weight_A = -1024; } else { if (oB != 0 && in != 0 && (weight_A += delta) > 1024) weight_A = 1024; }
                     }
-                    else
-                    {
-                        if (buffer[buffer_index - 2] != 0 && sam_A != 0 && (weight_B += delta) > 1024)
-                        {
-                                weight_B = 1024;
-                        }
-                    }
-
-                    buffer[buffer_index] = ((weight_A * buffer[buffer_index + 1] + 512) >> 10)
-                        + (sam_A = buffer[buffer_index]);
-
-                    if ((buffer[buffer_index + 1] ^ sam_A) < 0)
-                    {
-                        if (buffer[buffer_index + 1] != 0 && sam_A != 0 && (weight_A -= delta) < -1024)
-                        {
-                                weight_A = -1024;
-                        }
-                    }
-                    else
-                    {
-                        if (buffer[buffer_index + 1] != 0 && sam_A != 0 && (weight_A += delta) > 1024)
-                        {
-                                weight_A = 1024;        
-                        }
-                    }
+                    dpp.samples_B[0] = pA;
                 }
-
-                dpp.samples_B[0] = buffer[buffer_index - 2];
                 break;
 
             case -3:
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-
-                    buffer[buffer_index] = ((weight_A * buffer[buffer_index - 1] + 512) >> 10)
-                        + (sam_A = buffer[buffer_index]);
-
-                    if ((buffer[buffer_index - 1] ^ sam_A) < 0)
+                    int pA = buffer[buf_idx - 2], pB = buffer[buf_idx - 1];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
                     {
-                        if (buffer[buffer_index - 1] != 0 && sam_A != 0 && (weight_A -= delta) < -1024)
-                        {
-                                weight_A = -1024;
-                        }
+                        int in = buffer[bi];
+                        int oA = ((weight_A * pB + 512) >> 10) + in;
+                        buffer[bi] = oA;
+                        if ((pB ^ in) < 0) { if (pB != 0 && in != 0 && (weight_A -= delta) < -1024) weight_A = -1024; } else { if (pB != 0 && in != 0 && (weight_A += delta) > 1024) weight_A = 1024; }
+                        in = buffer[bi + 1];
+                        int oB = ((weight_B * pA + 512) >> 10) + in;
+                        buffer[bi + 1] = oB;
+                        if ((pA ^ in) < 0) { if (pA != 0 && in != 0 && (weight_B -= delta) < -1024) weight_B = -1024; } else { if (pA != 0 && in != 0 && (weight_B += delta) > 1024) weight_B = 1024; }
+                        pA = oA; pB = oB;
                     }
-                    else
-                    {
-                        if (buffer[buffer_index - 1] != 0 && sam_A != 0 && (weight_A += delta) > 1024)
-                        {
-                                weight_A = 1024;
-                        }
-                    }
-
-                    buffer[buffer_index + 1] = ((weight_B * buffer[buffer_index - 2] + 512) >> 10)
-                        + (sam_A = buffer[buffer_index + 1]);
-
-                    if ((buffer[buffer_index - 2] ^ sam_A) < 0)
-                    {
-                        if (buffer[buffer_index - 2] != 0 && sam_A != 0 && (weight_B -= delta) < -1024)
-                        {
-                                weight_B = -1024;
-                        }
-                    }
-                    else
-                    {
-                        if (buffer[buffer_index - 2] != 0 && sam_A != 0 && (weight_B += delta) > 1024)
-                        {  
-                            weight_B = 1024;
-                        }
-                    }
+                    dpp.samples_A[0] = pB;
+                    dpp.samples_B[0] = pA;
                 }
-
-                dpp.samples_A[0] = buffer[buffer_index - 1];
-                dpp.samples_B[0] = buffer[buffer_index - 2];
                 break;
 
             default:
-                tptr = buf_idx - (dpp.term * 2);
-
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    buffer[buffer_index] = ((weight_A * buffer[tptr] + 512) >> 10)
-                        + (sam_A = buffer[buffer_index]);
-
-                    if (buffer[tptr] != 0 && sam_A != 0)
-                        weight_A += (((buffer[tptr] ^ sam_A) >> 30) | 1) * delta;
-
-                    buffer[buffer_index + 1] = ((weight_B * buffer[tptr + 1] + 512) >> 10)
-                        + (sam_A = buffer[buffer_index + 1]);
-
-                    if (buffer[tptr + 1] != 0 && sam_A != 0)
-                        weight_B += (((buffer[tptr + 1] ^ sam_A) >> 30) | 1) * delta;
-
-                    tptr += 2;
+                    int tptr = buf_idx - (dpp.term * 2);
+                    int bi;
+                    for (bi = buf_idx; bi < end_index; bi += 2)
+                    {
+                        int t = buffer[tptr];
+                        int in = buffer[bi];
+                        buffer[bi] = ((weight_A * t + 512) >> 10) + in;
+                        if (t != 0 && in != 0) weight_A += (((t ^ in) >> 30) | 1) * delta;
+                        t = buffer[tptr + 1];
+                        in = buffer[bi + 1];
+                        buffer[bi + 1] = ((weight_B * t + 512) >> 10) + in;
+                        if (t != 0 && in != 0) weight_B += (((t ^ in) >> 30) | 1) * delta;
+                        tptr += 2;
+                    }
+                    bi--;
+                    for (int k = dpp.term - 1, i = 8; i > 0; k--)
+                    {
+                        i--;
+                        dpp.samples_B[k & (Defines.MAX_TERM - 1)] = buffer[bi];
+                        bi--;
+                        dpp.samples_A[k & (Defines.MAX_TERM - 1)] = buffer[bi];
+                        bi--;
+                    }
                 }
-
-                buffer_index--;
-
-                for (k = dpp.term - 1,
-                i = 8; i > 0; k--)
-                {
-                    i--;
-                    dpp.samples_B[k & (Defines.MAX_TERM - 1)] = buffer[buffer_index];
-                    buffer_index--;
-                    dpp.samples_A[k & (Defines.MAX_TERM - 1)] = buffer[buffer_index];
-                    buffer_index--;
-                }
-
                 break;
         }
 
         dpp.weight_A = weight_A;
         dpp.weight_B = weight_B;
-    }    
+    }
 
     static void decorr_stereo_pass_24bit(decorr_pass dpp, int [] buffer, long sample_count, int buf_idx)
     {
@@ -1521,232 +1437,148 @@ class UnpackUtils
 
     static void decorr_stereo_pass_cont_24bit(decorr_pass dpp, int [] buffer, long sample_count, int buf_idx)
     {
+        // Interpreter-friendly form (players without a JIT, e.g. PS5, Xbox): the samples a
+        // pass needs from the previous frame are kept in local variables instead of being
+        // read back from the buffer. Same arithmetic, same order, bit-identical output.
         int delta = dpp.delta, weight_A = dpp.weight_A, weight_B = dpp.weight_B;
-        int tptr;
-        int sam_A, sam_B;
-        int k, i;
-        int buffer_index = buf_idx;
         final int end_index = (int)(buf_idx + sample_count * 2);
 
         switch (dpp.term)
         {
             case 17:
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    sam_A = 2 * buffer[buffer_index - 2] - buffer[buffer_index - 4];
-
-                    buffer[buffer_index] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10))
-                        + (sam_B = buffer[buffer_index]);
-
-                    if (sam_A != 0 && sam_B != 0)
-                        weight_A += (((sam_A ^ sam_B) >> 30) | 1) * delta;
-                    //update_weight (weight_A, delta, sam_A, sam_B);
-
-                    sam_A = 2 * buffer[buffer_index - 1] - buffer[buffer_index - 3];
-                    buffer[buffer_index + 1] = ((sam_A >> 10) * weight_B + (((sam_A & 1023) * weight_B + 512) >> 10))
-                        + (sam_B = buffer[buffer_index + 1]);
-
-                    if (sam_A != 0 && sam_B != 0)
-                        weight_B += (((sam_A ^ sam_B) >> 30) | 1) * delta;
+                    int a1 = buffer[buf_idx - 2], a2 = buffer[buf_idx - 4];
+                    int b1 = buffer[buf_idx - 1], b2 = buffer[buf_idx - 3];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
+                    {
+                        int sA = 2 * a1 - a2;
+                        int in = buffer[bi];
+                        int o = ((sA >> 10) * weight_A + (((sA & 1023) * weight_A + 512) >> 10)) + in;
+                        buffer[bi] = o;
+                        if (sA != 0 && in != 0) weight_A += (((sA ^ in) >> 30) | 1) * delta;
+                        a2 = a1; a1 = o;
+                        sA = 2 * b1 - b2;
+                        in = buffer[bi + 1];
+                        o = ((sA >> 10) * weight_B + (((sA & 1023) * weight_B + 512) >> 10)) + in;
+                        buffer[bi + 1] = o;
+                        if (sA != 0 && in != 0) weight_B += (((sA ^ in) >> 30) | 1) * delta;
+                        b2 = b1; b1 = o;
+                    }
+                    dpp.samples_B[0] = b1;
+                    dpp.samples_A[0] = a1;
+                    dpp.samples_B[1] = b2;
+                    dpp.samples_A[1] = a2;
                 }
-
-                dpp.samples_B[0] = buffer[buffer_index - 1];
-                dpp.samples_A[0] = buffer[buffer_index - 2];
-                dpp.samples_B[1] = buffer[buffer_index - 3];
-                dpp.samples_A[1] = buffer[buffer_index - 4];
                 break;
 
             case 18:
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    sam_A = (3 * buffer[buffer_index - 2] - buffer[buffer_index - 4]) >> 1;
-                    buffer[buffer_index] = ((sam_A >> 10) * weight_A + (((sam_A & 1023) * weight_A + 512) >> 10))
-                        + (sam_B = buffer[buffer_index]);
-
-                    if (sam_A != 0 && sam_B != 0)
-                        weight_A += (((sam_A ^ sam_B) >> 30) | 1) * delta;
-
-                    sam_A = (3 * buffer[buffer_index - 1] - buffer[buffer_index - 3]) >> 1;
-                    buffer[buffer_index + 1] = ((sam_A >> 10) * weight_B + (((sam_A & 1023) * weight_B + 512) >> 10))
-                        + (sam_B = buffer[buffer_index + 1]);
-
-                    if (sam_A != 0 && sam_B != 0)
-                        weight_B += (((sam_A ^ sam_B) >> 30) | 1) * delta;
+                    int a1 = buffer[buf_idx - 2], a2 = buffer[buf_idx - 4];
+                    int b1 = buffer[buf_idx - 1], b2 = buffer[buf_idx - 3];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
+                    {
+                        int sA = (3 * a1 - a2) >> 1;
+                        int in = buffer[bi];
+                        int o = ((sA >> 10) * weight_A + (((sA & 1023) * weight_A + 512) >> 10)) + in;
+                        buffer[bi] = o;
+                        if (sA != 0 && in != 0) weight_A += (((sA ^ in) >> 30) | 1) * delta;
+                        a2 = a1; a1 = o;
+                        sA = (3 * b1 - b2) >> 1;
+                        in = buffer[bi + 1];
+                        o = ((sA >> 10) * weight_B + (((sA & 1023) * weight_B + 512) >> 10)) + in;
+                        buffer[bi + 1] = o;
+                        if (sA != 0 && in != 0) weight_B += (((sA ^ in) >> 30) | 1) * delta;
+                        b2 = b1; b1 = o;
+                    }
+                    dpp.samples_B[0] = b1;
+                    dpp.samples_A[0] = a1;
+                    dpp.samples_B[1] = b2;
+                    dpp.samples_A[1] = a2;
                 }
-
-                dpp.samples_B[0] = buffer[buffer_index - 1];
-                dpp.samples_A[0] = buffer[buffer_index - 2];
-                dpp.samples_B[1] = buffer[buffer_index - 3];
-                dpp.samples_A[1] = buffer[buffer_index - 4];
                 break;
 
             case -1:
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    buffer[buffer_index] = ((buffer[buffer_index - 1] >> 10) * weight_A + (((buffer[buffer_index - 1] & 1023) * weight_A + 512) >> 10))
-                        + (sam_A = buffer[buffer_index]);
-
-                    if ((buffer[buffer_index - 1] ^ sam_A) < 0)
+                    int pB = buffer[buf_idx - 1];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
                     {
-                        if (buffer[buffer_index - 1] != 0 && sam_A != 0 && (weight_A -= delta) < -1024)
-                        {
-                                weight_A = -1024;
-                        }
+                        int in = buffer[bi];
+                        int oA = ((pB >> 10) * weight_A + (((pB & 1023) * weight_A + 512) >> 10)) + in;
+                        buffer[bi] = oA;
+                        if ((pB ^ in) < 0) { if (pB != 0 && in != 0 && (weight_A -= delta) < -1024) weight_A = -1024; } else { if (pB != 0 && in != 0 && (weight_A += delta) > 1024) weight_A = 1024; }
+                        in = buffer[bi + 1];
+                        pB = ((oA >> 10) * weight_B + (((oA & 1023) * weight_B + 512) >> 10)) + in;
+                        buffer[bi + 1] = pB;
+                        if ((oA ^ in) < 0) { if (oA != 0 && in != 0 && (weight_B -= delta) < -1024) weight_B = -1024; } else { if (oA != 0 && in != 0 && (weight_B += delta) > 1024) weight_B = 1024; }
                     }
-                    else
-                    {
-                        if (buffer[buffer_index - 1] != 0 && sam_A != 0 && (weight_A += delta) > 1024)
-                        {
-                                weight_A = 1024;
-                        }
-                    }
-
-                    buffer[buffer_index + 1] = ((buffer[buffer_index] >> 10) * weight_B + (((buffer[buffer_index] & 1023) * weight_B + 512) >> 10))
-                        + (sam_A = buffer[buffer_index + 1]);
-
-                    if ((buffer[buffer_index] ^ sam_A) < 0)
-                    {
-                        if (buffer[buffer_index] != 0 && sam_A != 0 && (weight_B -= delta) < -1024)
-                        {
-                                weight_B = -1024;
-                        }
-                    }
-                    else
-                    {
-                        if (buffer[buffer_index] != 0 && sam_A != 0 && (weight_B += delta) > 1024)
-                        {
-                                weight_B = 1024;
-                        }
-                    }
+                    dpp.samples_A[0] = pB;
                 }
-
-                dpp.samples_A[0] = buffer[buffer_index - 1];
                 break;
 
             case -2:
-                sam_A = 0;
-                sam_B = 0;
-
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-
-                    buffer[buffer_index + 1] = ((buffer[buffer_index - 2] >> 10) * weight_B + (((buffer[buffer_index - 2] & 1023) * weight_B + 512) >> 10))
-                        + (sam_A = buffer[buffer_index + 1]);
-
-                    if ((buffer[buffer_index - 2] ^ sam_A) < 0)
+                    int pA = buffer[buf_idx - 2];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
                     {
-                        if (buffer[buffer_index - 2] != 0 && sam_A != 0 && (weight_B -= delta) < -1024)
-                        {
-                                weight_B = -1024;
-                        }
+                        int in = buffer[bi + 1];
+                        int oB = ((pA >> 10) * weight_B + (((pA & 1023) * weight_B + 512) >> 10)) + in;
+                        buffer[bi + 1] = oB;
+                        if ((pA ^ in) < 0) { if (pA != 0 && in != 0 && (weight_B -= delta) < -1024) weight_B = -1024; } else { if (pA != 0 && in != 0 && (weight_B += delta) > 1024) weight_B = 1024; }
+                        in = buffer[bi];
+                        pA = ((oB >> 10) * weight_A + (((oB & 1023) * weight_A + 512) >> 10)) + in;
+                        buffer[bi] = pA;
+                        if ((oB ^ in) < 0) { if (oB != 0 && in != 0 && (weight_A -= delta) < -1024) weight_A = -1024; } else { if (oB != 0 && in != 0 && (weight_A += delta) > 1024) weight_A = 1024; }
                     }
-                    else
-                    {
-                        if (buffer[buffer_index - 2] != 0 && sam_A != 0 && (weight_B += delta) > 1024)
-                        {
-                                weight_B = 1024;
-                        }
-                    }
-
-                    buffer[buffer_index] = ((buffer[buffer_index + 1] >> 10) * weight_A + (((buffer[buffer_index + 1] & 1023) * weight_A + 512) >> 10))
-                        + (sam_A = buffer[buffer_index]);
-
-                    if ((buffer[buffer_index + 1] ^ sam_A) < 0)
-                    {
-                        if (buffer[buffer_index + 1] != 0 && sam_A != 0 && (weight_A -= delta) < -1024)
-                        {
-                                weight_A = -1024;
-                        }
-                    }
-                    else
-                    {
-                        if (buffer[buffer_index + 1] != 0 && sam_A != 0 && (weight_A += delta) > 1024)
-                        {
-                                weight_A = 1024;        
-                        }
-                    }
+                    dpp.samples_B[0] = pA;
                 }
-
-                dpp.samples_B[0] = buffer[buffer_index - 2];
                 break;
 
             case -3:
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-
-                    buffer[buffer_index] = ((buffer[buffer_index - 1] >> 10) * weight_A + (((buffer[buffer_index - 1] & 1023) * weight_A + 512) >> 10))
-                        + (sam_A = buffer[buffer_index]);
-
-                    if ((buffer[buffer_index - 1] ^ sam_A) < 0)
+                    int pA = buffer[buf_idx - 2], pB = buffer[buf_idx - 1];
+                    for (int bi = buf_idx; bi < end_index; bi += 2)
                     {
-                        if (buffer[buffer_index - 1] != 0 && sam_A != 0 && (weight_A -= delta) < -1024)
-                        {
-                                weight_A = -1024;
-                        }
+                        int in = buffer[bi];
+                        int oA = ((pB >> 10) * weight_A + (((pB & 1023) * weight_A + 512) >> 10)) + in;
+                        buffer[bi] = oA;
+                        if ((pB ^ in) < 0) { if (pB != 0 && in != 0 && (weight_A -= delta) < -1024) weight_A = -1024; } else { if (pB != 0 && in != 0 && (weight_A += delta) > 1024) weight_A = 1024; }
+                        in = buffer[bi + 1];
+                        int oB = ((pA >> 10) * weight_B + (((pA & 1023) * weight_B + 512) >> 10)) + in;
+                        buffer[bi + 1] = oB;
+                        if ((pA ^ in) < 0) { if (pA != 0 && in != 0 && (weight_B -= delta) < -1024) weight_B = -1024; } else { if (pA != 0 && in != 0 && (weight_B += delta) > 1024) weight_B = 1024; }
+                        pA = oA; pB = oB;
                     }
-                    else
-                    {
-                        if (buffer[buffer_index - 1] != 0 && sam_A != 0 && (weight_A += delta) > 1024)
-                        {
-                                weight_A = 1024;
-                        }
-                    }
-
-                    buffer[buffer_index + 1] = ((buffer[buffer_index - 2] >> 10) * weight_B + (((buffer[buffer_index - 2] & 1023) * weight_B + 512) >> 10))
-                        + (sam_A = buffer[buffer_index + 1]);
-
-                    if ((buffer[buffer_index - 2] ^ sam_A) < 0)
-                    {
-                        if (buffer[buffer_index - 2] != 0 && sam_A != 0 && (weight_B -= delta) < -1024)
-                        {
-                                weight_B = -1024;
-                        }
-                    }
-                    else
-                    {
-                        if (buffer[buffer_index - 2] != 0 && sam_A != 0 && (weight_B += delta) > 1024)
-                        {  
-                            weight_B = 1024;
-                        }
-                    }
+                    dpp.samples_A[0] = pB;
+                    dpp.samples_B[0] = pA;
                 }
-
-                dpp.samples_A[0] = buffer[buffer_index - 1];
-                dpp.samples_B[0] = buffer[buffer_index - 2];
                 break;
 
             default:
-                tptr = buf_idx - (dpp.term * 2);
-
-                for (buffer_index = buf_idx; buffer_index < end_index; buffer_index += 2)
                 {
-                    buffer[buffer_index] = ((buffer[tptr] >> 10) * weight_A + (((buffer[tptr] & 1023) * weight_A + 512) >> 10))
-                        + (sam_A = buffer[buffer_index]);
-
-                    if (buffer[tptr] != 0 && sam_A != 0)
-                        weight_A += (((buffer[tptr] ^ sam_A) >> 30) | 1) * delta;
-
-                    buffer[buffer_index + 1] = ((buffer[tptr + 1] >> 10) * weight_B + (((buffer[tptr + 1] & 1023) * weight_B + 512) >> 10))
-                        + (sam_A = buffer[buffer_index + 1]);
-
-                    if (buffer[tptr + 1] != 0 && sam_A != 0)
-                        weight_B += (((buffer[tptr + 1] ^ sam_A) >> 30) | 1) * delta;
-
-                    tptr += 2;
+                    int tptr = buf_idx - (dpp.term * 2);
+                    int bi;
+                    for (bi = buf_idx; bi < end_index; bi += 2)
+                    {
+                        int t = buffer[tptr];
+                        int in = buffer[bi];
+                        buffer[bi] = ((t >> 10) * weight_A + (((t & 1023) * weight_A + 512) >> 10)) + in;
+                        if (t != 0 && in != 0) weight_A += (((t ^ in) >> 30) | 1) * delta;
+                        t = buffer[tptr + 1];
+                        in = buffer[bi + 1];
+                        buffer[bi + 1] = ((t >> 10) * weight_B + (((t & 1023) * weight_B + 512) >> 10)) + in;
+                        if (t != 0 && in != 0) weight_B += (((t ^ in) >> 30) | 1) * delta;
+                        tptr += 2;
+                    }
+                    bi--;
+                    for (int k = dpp.term - 1, i = 8; i > 0; k--)
+                    {
+                        i--;
+                        dpp.samples_B[k & (Defines.MAX_TERM - 1)] = buffer[bi];
+                        bi--;
+                        dpp.samples_A[k & (Defines.MAX_TERM - 1)] = buffer[bi];
+                        bi--;
+                    }
                 }
-
-                buffer_index--;
-
-                for (k = dpp.term - 1,
-                i = 8; i > 0; k--)
-                {
-                    i--;
-                    dpp.samples_B[k & (Defines.MAX_TERM - 1)] = buffer[buffer_index];
-                    buffer_index--;
-                    dpp.samples_A[k & (Defines.MAX_TERM - 1)] = buffer[buffer_index];
-                    buffer_index--;
-                }
-
                 break;
         }
 

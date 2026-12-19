@@ -191,6 +191,9 @@ public class WavPackUtils
         int buf_idx = 0;
         int bytes_returned = 0;
 
+        if (wpc.discontinuity)
+            return 0;
+
         while (samples > 0)
         {
             if (wps.wphdr.block_samples == 0 || (wps.wphdr.flags & Defines.INITIAL_BLOCK) == 0
@@ -218,6 +221,15 @@ public class WavPackUtils
             if (wps.sample_index < wps.wphdr.block_index)
             {
                 samples_to_unpack = wps.wphdr.block_index - wps.sample_index;
+
+                // As in the reference decoder: a jump of more than 262144 samples means a
+                // damaged file, so stop here rather than filling hours of silence.
+                if (samples_to_unpack > 262144)
+                {
+                    wpc.discontinuity = true;
+                    wpc.error_message = "discontinuity found, aborting file!";
+                    break;
+                }
 
                 if (samples_to_unpack > samples)
                     samples_to_unpack = samples;
